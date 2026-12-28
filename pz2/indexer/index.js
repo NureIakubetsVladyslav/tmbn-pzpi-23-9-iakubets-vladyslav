@@ -21,7 +21,8 @@ const PORT = Number(process.env.PORT ?? 8090);
 const CHUNK = 5_000; // публічні вузли обмежують діапазон одного запиту
 const REWIND = chainId === 31337 ? 0 : 12; // останні блоки можуть змінитися, тому їх перечитуємо
 const file = join(__dirname, "data", `${chainId}-${deployment.Escrow}.json`);
-let store = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { next: deployment.fromBlock, events: [] };
+const empty = (anchor) => ({ anchor, next: deployment.fromBlock, events: [] });
+let store = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : empty(null);
 
 const plain = (v) => (typeof v === "bigint" ? v.toString() : v);
 const times = new Map();
@@ -32,6 +33,9 @@ async function timeOf(block) {
 
 async function update() {
   const head = await provider.getBlockNumber();
+  // Локальну мережу перезапускають, і адреси контрактів у ній ті самі. Хеш блоку покаже, що це вже інша мережа.
+  const anchor = (await provider.getBlock(deployment.fromBlock + 1))?.hash ?? null;
+  if (store.anchor !== anchor) { store = empty(anchor); times.clear(); }
   const from = Math.max(deployment.fromBlock, store.next - REWIND);
   if (from > head) return;
   const fresh = [];
