@@ -1,0 +1,16 @@
+node_modules/
+.env
+*.log
+.vscode/
+
+# ПЗ 1: ланцюги вузлів і гаманці
+pz1/data/
+pz1/wallets/
+
+# ПЗ 2: артефакти збірки
+pz2/artifacts/
+pz2/cache/
+pz2/coverage/
+pz2/coverage.json
+pz2/web/dist/
+pz2/indexer/data/
