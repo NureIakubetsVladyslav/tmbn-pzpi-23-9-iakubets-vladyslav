@@ -1,7 +1,8 @@
 require("@nomicfoundation/hardhat-toolbox");
 require("dotenv").config({ quiet: true });
 
-const keys = [process.env.DEPLOYER_PRIVATE_KEY].filter(Boolean);
+// Ключі лише з .env (див. .env.example). Порядок: адміністратор, замовник, виконавець, арбітр
+const keys = ["DEPLOYER", "CUSTOMER", "CONTRACTOR", "ARBITER"].map((n) => process.env[`${n}_PRIVATE_KEY`]).filter(Boolean);
 
 /** @type import('hardhat/config').HardhatUserConfig */
 module.exports = {
@@ -11,6 +12,8 @@ module.exports = {
     sepolia: { url: process.env.SEPOLIA_RPC_URL || "https://ethereum-sepolia-rpc.publicnode.com", chainId: 11155111, accounts: keys },
   },
   gasReporter: { enabled: process.env.REPORT_GAS === "1", outputFile: process.env.GAS_FILE, noColors: true, excludeContracts: ["attack/"] },
-  etherscan: { apiKey: process.env.ETHERSCAN_API_KEY || "" },
+  // Blockscout і Sourcify перевіряють код без ключа API. Etherscan – лише якщо ключ є
+  etherscan: { enabled: Boolean(process.env.ETHERSCAN_API_KEY), apiKey: process.env.ETHERSCAN_API_KEY || "" },
+  blockscout: { enabled: true },
   sourcify: { enabled: true },
 };
