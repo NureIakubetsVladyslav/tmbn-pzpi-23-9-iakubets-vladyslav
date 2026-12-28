@@ -1,0 +1,67 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pz1:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: pz1 } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: node tools/attacks.ts
+      - run: node tools/fork-demo.ts
+
+  pz2:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: pz2 } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npx hardhat test
+      - run: npx hardhat coverage
+      - name: Покриття рядків і гілок не нижче 90 %
+        run: |
+          node -e "
+          const { lines, branches } = require('./coverage/coverage-summary.json').total;
+          console.log('рядки', lines.pct, 'гілки', branches.pct);
+          process.exit(lines.pct < 90 || branches.pct < 90 ? 1 : 0);"
+      - run: npm ci --prefix web && npm run build --prefix web
+      - uses: actions/upload-pages-artifact@v4
+        with: { path: pz2/web/dist }
+
+  slither:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci
+        working-directory: pz2
+      - run: pip install slither-analyzer==0.11.6
+      - run: slither . --filter-paths "node_modules|attack" --fail-high
+        working-directory: pz2
+
+  site:
+    needs: [pz2, slither]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages }
+    steps:
+      - name: Чи ввімкнено GitHub Pages
+        id: pages
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh api "repos/${{ github.repository }}/pages" >/dev/null 2>&1 && echo "on=true" >> "$GITHUB_OUTPUT" || echo "Pages вимкнено, сайт не публікується"
+      - if: steps.pages.outputs.on == 'true'
+        uses: actions/deploy-pages@v4
