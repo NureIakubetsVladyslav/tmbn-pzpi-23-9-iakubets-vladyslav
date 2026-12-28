@@ -86,7 +86,7 @@ const commands: Record<string, () => Promise<void>> = {
   },
   async validate() {
     const r = await api<{ valid: boolean; problem: string | null; blocks: number }>("/validate");
-    console.log(r.valid ? `ланцюг коректний, перевірено ${r.blocks} блоків` : `ЛАНЦЮГ ЗІПСОВАНО: ${r.problem}`);
+    console.log(r.valid ? `ланцюг коректний, перевірено блоків: ${r.blocks}` : `ЛАНЦЮГ ЗІПСОВАНО: ${r.problem}`);
   },
   async status() { console.log(await api("/status")); },
   async peer() { need(1, "peer <url>"); console.log(await api("/peers", { url: args[0] })); },

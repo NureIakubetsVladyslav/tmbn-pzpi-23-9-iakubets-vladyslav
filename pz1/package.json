@@ -7,7 +7,7 @@
   "engines": { "node": ">=22.18" },
   "scripts": {
     "nodes": "node src/run-nodes.ts --fresh",
-    "test": "node --test test/*.test.ts",
+    "test": "node --test \"test/*.test.ts\"",
     "typecheck": "tsc"
   },
   "devDependencies": { "@types/node": "^24.0.0", "typescript": "^5.9.0" }

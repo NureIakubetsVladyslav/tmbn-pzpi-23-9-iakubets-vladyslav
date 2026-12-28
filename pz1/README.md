@@ -35,13 +35,11 @@ node src/cli.ts proof <id транзакції>
 ## Тести, атаки, експеримент
 
 ```bash
-node --test test/*.test.ts      # 34 тести
+node --test "test/*.test.ts"    # 34 тести
 node tools/attacks.ts           # п'ять атак
 node tools/fork-demo.ts         # три процеси: розгалуження і його розв'язання
 node tools/experiment.ts        # час майнінгу залежно від складності, до кількох хвилин
 ```
-
-У PowerShell замість `test/*.test.ts` можна написати просто `node --test`.
 
 ## Модулі
 
