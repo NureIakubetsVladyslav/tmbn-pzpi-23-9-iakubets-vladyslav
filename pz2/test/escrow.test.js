@@ -302,3 +302,16 @@ describe("Escrow: адміністрування", () => {
     expect(await amounts(5, 10)).to.deep.equal([]);
   });
 });
+
+describe("Escrow: тексти поза сховищем", () => {
+  it("хеш у контракті збігається з текстом із події", async () => {
+    const ctx = await loadFixture(deploy);
+    const { escrow } = ctx;
+    const { id } = await dealIn(ctx, S.Submitted);
+    const [created] = await escrow.queryFilter(escrow.filters.DealCreated(id));
+    const [submitted] = await escrow.queryFilter(escrow.filters.WorkSubmitted(id));
+    const d = await escrow.getDeal(id);
+    expect(d.descriptionHash).to.equal(ethers.id(created.args.description));
+    expect(d.resultHash).to.equal(ethers.id(submitted.args.result));
+  });
+});

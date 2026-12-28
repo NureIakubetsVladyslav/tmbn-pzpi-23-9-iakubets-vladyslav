@@ -26,16 +26,17 @@ contract Escrow is AccessControl, Pausable, ReentrancyGuard, IEscrow {
 
     enum State { None, Funded, Active, Submitted, Disputed, Completed, Refunded, Resolved }
 
+    /// @dev Поля розставлено так, щоб сторони, сума, термін, комісія і стан займали два слоти.
+    ///      dueAt – термін поточного стану: здачі роботи, перевірки або рішення арбітра.
     struct Deal {
-        address customer;
-        uint256 amount;
-        address contractor;
-        uint256 deadline;
-        uint256 reviewDeadline;
-        uint256 feeBps;
+        address customer; // слот 1: 20 + 12 байтів
+        uint96 amount;
+        address contractor; // слот 2: 20 + 5 + 2 + 1 байт
+        uint40 dueAt;
+        uint16 feeBps;
         State state;
-        string description;
-        string result;
+        bytes32 descriptionHash; // самі тексти є в подіях, у сховищі лишаються тільки хеші
+        bytes32 resultHash;
     }
 
     IERC20 public immutable token;
@@ -61,7 +62,7 @@ contract Escrow is AccessControl, Pausable, ReentrancyGuard, IEscrow {
     event DisputeOpened(uint256 indexed id, uint256 arbitrationDeadline, string reason);
     event DealClosed(uint256 indexed id, State state, uint256 toContractor, uint256 toCustomer, uint256 fee, string note);
     event Withdrawn(address indexed user, uint256 amount);
-    event SettingsChanged(address treasury, uint16 feeBps, uint40 reviewPeriod, uint40 arbitrationPeriod);
+    event SettingsChanged(address indexed treasury, uint16 feeBps, uint40 reviewPeriod, uint40 arbitrationPeriod);
 
     error ZeroAddress();
     error CannotTrade(address user);
@@ -105,12 +106,12 @@ contract Escrow is AccessControl, Pausable, ReentrancyGuard, IEscrow {
         id = ++dealCount;
         Deal storage d = _deals[id];
         d.customer = msg.sender;
-        d.amount = amount;
+        d.amount = uint96(amount); // межу перевірено вище
         d.contractor = contractor;
-        d.deadline = deadline;
+        d.dueAt = uint40(deadline);
         d.feeBps = feeBps;
         d.state = State.Funded;
-        d.description = description;
+        d.descriptionHash = keccak256(bytes(description));
         totalLocked += amount;
         emit DealCreated(id, msg.sender, contractor, amount, deadline, description);
 
@@ -121,7 +122,7 @@ contract Escrow is AccessControl, Pausable, ReentrancyGuard, IEscrow {
     function accept(uint256 id) external whenNotPaused {
         Deal storage d = _inState(id, State.Funded);
         if (msg.sender != d.contractor) revert NotContractor();
-        if (block.timestamp > d.deadline) revert DeadlinePassed(d.deadline);
+        if (block.timestamp > d.dueAt) revert DeadlinePassed(d.dueAt);
         d.state = State.Active;
         emit DealAccepted(id);
     }
@@ -137,12 +138,13 @@ contract Escrow is AccessControl, Pausable, ReentrancyGuard, IEscrow {
     function submitWork(uint256 id, string calldata result) external {
         Deal storage d = _inState(id, State.Active);
         if (msg.sender != d.contractor) revert NotContractor();
-        if (block.timestamp > d.deadline) revert DeadlinePassed(d.deadline);
+        if (block.timestamp > d.dueAt) revert DeadlinePassed(d.dueAt);
         _checkText(result);
         d.state = State.Submitted;
-        d.reviewDeadline = block.timestamp + reviewPeriod;
-        d.result = result;
-        emit WorkSubmitted(id, d.reviewDeadline, result);
+        uint40 dueAt = uint40(block.timestamp) + reviewPeriod;
+        d.dueAt = dueAt;
+        d.resultHash = keccak256(bytes(result));
+        emit WorkSubmitted(id, dueAt, result);
     }
 
     /// @notice Замовник приймає роботу, гроші стають доступні виконавцю
@@ -157,11 +159,12 @@ contract Escrow is AccessControl, Pausable, ReentrancyGuard, IEscrow {
     function openDispute(uint256 id, string calldata reason) external {
         Deal storage d = _inState(id, State.Submitted);
         if (msg.sender != d.customer) revert NotCustomer();
-        if (block.timestamp > d.reviewDeadline) revert DeadlinePassed(d.reviewDeadline);
+        if (block.timestamp > d.dueAt) revert DeadlinePassed(d.dueAt);
         _checkText(reason);
         d.state = State.Disputed;
-        d.reviewDeadline = block.timestamp + arbitrationPeriod;
-        emit DisputeOpened(id, d.reviewDeadline, reason);
+        uint40 dueAt = uint40(block.timestamp) + arbitrationPeriod;
+        d.dueAt = dueAt;
+        emit DisputeOpened(id, dueAt, reason);
     }
 
     /// @notice Арбітр ділить суму між сторонами
@@ -176,9 +179,8 @@ contract Escrow is AccessControl, Pausable, ReentrancyGuard, IEscrow {
     function settleExpired(uint256 id) external whenNotPaused {
         Deal storage d = _existing(id);
         State state = d.state;
-        uint256 due = state == State.Active ? d.deadline : d.reviewDeadline;
         if (state != State.Active && state != State.Submitted && state != State.Disputed) revert WrongState(id, state);
-        if (block.timestamp <= due) revert DeadlineNotReached(due);
+        if (block.timestamp <= d.dueAt) revert DeadlineNotReached(d.dueAt);
 
         if (state == State.Active) {
             _close(id, d, State.Refunded, 0, "work deadline missed");

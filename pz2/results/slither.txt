@@ -1,0 +1,34 @@
+'npx hardhat clean' running (wd: D:\tmbn-pzpi-23-9-iakubets-vladyslav\pz2)
+'npx hardhat clean --global' running (wd: D:\tmbn-pzpi-23-9-iakubets-vladyslav\pz2)
+Problem executing hardhat: npm notice run service-escrow@1.0.0 npx
+npm notice run hardhat console --no-compile
+
+'npx hardhat compile --force' running (wd: D:\tmbn-pzpi-23-9-iakubets-vladyslav\pz2)
+INFO:Detectors:
+Detector: divide-before-multiply
+Escrow._close(uint256,Escrow.Deal,Escrow.State,uint16,string) (contracts/Escrow.sol#254-265) performs a multiplication on the result of a division:
+	- gross = (amount * contractorBps) / BPS (contracts/Escrow.sol#256)
+	- fee = (gross * d.feeBps) / BPS (contracts/Escrow.sol#257)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#divide-before-multiply
+INFO:Detectors:
+Detector: timestamp
+Escrow.createDeal(address,uint256,uint256,string) (contracts/Escrow.sol#98-119) uses timestamp for comparisons
+	Dangerous comparisons:
+	- deadline < block.timestamp + MIN_PERIOD || deadline > block.timestamp + MAX_PERIOD (contracts/Escrow.sol#103)
+Escrow.accept(uint256) (contracts/Escrow.sol#122-128) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp > d.dueAt (contracts/Escrow.sol#125)
+Escrow.submitWork(uint256,string) (contracts/Escrow.sol#138-148) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp > d.dueAt (contracts/Escrow.sol#141)
+Escrow.openDispute(uint256,string) (contracts/Escrow.sol#159-168) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp > d.dueAt (contracts/Escrow.sol#162)
+Escrow.settleExpired(uint256) (contracts/Escrow.sol#179-194) uses timestamp for comparisons
+	Dangerous comparisons:
+	- block.timestamp <= d.dueAt (contracts/Escrow.sol#183)
+PayToken.claim() (contracts/PayToken.sol#33-39) uses timestamp for comparisons
+	Dangerous comparisons:
+	- last != 0 && block.timestamp < last + CLAIM_INTERVAL (contracts/PayToken.sol#35)
+Reference: https://github.com/crytic/slither/wiki/Detector-Documentation#block-timestamp
+INFO:Slither:. analyzed (24 contracts with 102 detectors), 7 result(s) found

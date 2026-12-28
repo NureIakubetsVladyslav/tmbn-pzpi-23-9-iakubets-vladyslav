@@ -1,0 +1,21 @@
+{
+ "розгортання PayToken": 836488,
+ "розгортання UserRegistry": 1171823,
+ "розгортання Escrow": 2437119,
+ "register": 96196,
+ "claim": 74335,
+ "approve": 46396,
+ "createDeal": 249956,
+ "accept": 30722,
+ "submitWork": 100890,
+ "approveWork": 91162,
+ "withdraw": 52111,
+ "openDispute": 36736,
+ "resolveDispute": 107139,
+ "settleExpired": 74305,
+ "cancel": 46699,
+ "setBlocked": 31204,
+ "setSettings": 37349,
+ "pause": 29920,
+ "unpause": 29989
+}
