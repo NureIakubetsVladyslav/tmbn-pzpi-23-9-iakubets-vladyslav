@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Оглядач блоків Nurecoin</title>
+<style>
+  :root { --ink: #1b2430; --soft: #5d6b7a; --line: #dbe1e7; --accent: #1c6e5b; --bad: #b3372b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, "Segoe UI", sans-serif; color: var(--ink); background: #f5f7f8; }
+  main { max-width: 1080px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 14px; } h2 { font-size: 17px; margin: 26px 0 10px; }
+  code { font: 13px ui-monospace, Consolas, monospace; }
+  button, input { font: inherit; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  button { cursor: pointer; } button:hover { border-color: var(--accent); } button:disabled { opacity: .5; cursor: default; }
+  .main { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .nodes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+  .card.off { border-color: var(--bad); } .card.fork { border-color: #c98a12; }
+  .card h3 { margin: 0 0 8px; font-size: 16px; display: flex; justify-content: space-between; }
+  .state { font-weight: 400; font-size: 13px; color: var(--accent); } .off .state { color: var(--bad); }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0 0 12px; } dt { color: var(--soft); } dd { margin: 0; text-align: right; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; } .row input { flex: 1; min-width: 220px; }
+  table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); } th { color: var(--soft); font-weight: 500; }
+  tr.link { cursor: pointer; } tr.link:hover { background: #eef4f2; }
+  .scroll { overflow-x: auto; } .muted { color: var(--soft); } .bad { color: var(--bad); }
+  #detail:empty, #message:empty { display: none; } #detail, #message { margin-top: 12px; } #detail code { word-break: break-all; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Оглядач блоків Nurecoin</h1>
+  <div class="nodes" id="nodes"></div>
+  <div class="card" id="message"></div>
+  <h2>Пошук</h2>
+  <form class="row" id="search"><input name="q" placeholder="Номер блоку, id транзакції або адреса" aria-label="Пошук"><button>Знайти</button></form>
+  <div class="card" id="detail"></div>
+  <h2>Черга вузла <span id="who1"></span></h2>
+  <div class="scroll"><table><thead><tr><th>Id</th><th>Від</th><th>Кому</th><th>Сума</th><th>Комісія</th></tr></thead><tbody id="mempool"></tbody></table></div>
+  <h2>Блоки вузла <span id="who2"></span></h2>
+  <div class="scroll"><table><thead><tr><th>№</th><th>Хеш</th><th>Час</th><th>Складність</th><th>Переказів</th><th>Майнер</th></tr></thead><tbody id="blocks"></tbody></table></div>
+</main>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const short = (s, n = 12) => `<code title="${esc(s)}">${esc(s.slice(0, n))}…</code>`;
+const time = (ms) => new Date(ms).toLocaleString("uk-UA");
+let selected = location.origin, busy = false;
+
+async function api(node, path, body) {
+  const r = await fetch(node + path, body === undefined ? {} : { method: "POST", body: JSON.stringify(body) });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error);
+  return data;
+}
+const say = (text, bad = false) => { $("message").textContent = text; $("message").className = "card" + (bad ? " bad" : ""); };
+
+async function refresh() {
+  const own = await api(location.origin, "/status").catch(() => null);
+  if (!own) { $("nodes").innerHTML = '<div class="card off">Вузол не відповідає. Запустіть мережу: node src/run-nodes.ts</div>'; return; }
+  const urls = [own.url, ...own.peers].sort();
+  const list = await Promise.all(urls.map((u) => api(u, "/status").catch(() => ({ url: u, dead: true }))));
+  const best = Math.max(...list.map((s) => s.work ?? 0));
+  const tips = new Set(list.filter((s) => !s.dead).map((s) => s.tip));
+  $("nodes").innerHTML = list.map((s) => s.dead
+    ? `<div class="card off"><h3>${esc(s.url)}<span class="state">вимкнений</span></h3></div>`
+    : `<div class="card ${s.online ? (tips.size > 1 ? "fork" : "") : "off"}">
+        <h3>Вузол ${esc(new URL(s.url).port)}<span class="state">${!s.online ? "від'єднаний" : s.mining ? "майнить…" : tips.size > 1 ? "ланцюги різні" : "у мережі"}</span></h3>
+        <dl><dt>Висота</dt><dd>${s.height}</dd><dt>Останній блок</dt><dd>${short(s.tip, 14)}</dd><dt>Сумарна робота</dt><dd>${s.work.toLocaleString("uk-UA")}${s.work === best && tips.size > 1 ? " (найбільша)" : ""}</dd><dt>У черзі</dt><dd>${s.mempool}</dd></dl>
+        <div class="row">
+          <button data-act="view" data-node="${esc(s.url)}" ${s.url === selected ? "disabled" : ""}>Переглянути</button>
+          <button data-act="online" data-node="${esc(s.url)}" data-to="${!s.online}">${s.online ? "Від'єднати" : "Повернути"}</button>
+          <button data-act="validate" data-node="${esc(s.url)}">Перевірити</button>
+        </div></div>`).join("");
+  $("who1").textContent = $("who2").textContent = new URL(selected).port;
+  const [blocks, queue] = await Promise.all([api(selected, "/blocks?limit=30"), api(selected, "/mempool")]).catch(() => [[], []]);
+  $("mempool").innerHTML = queue.map((t) => `<tr><td>${short(t.id)}</td><td>${short(t.from)}</td><td>${short(t.to)}</td><td>${t.amount}</td><td>${t.fee}</td></tr>`).join("")
+    || '<tr><td colspan="5" class="muted">Черга порожня</td></tr>';
+  $("blocks").innerHTML = blocks.map((b) => `<tr class="link" data-block="${b.header.index}"><td>${b.header.index}</td><td>${short(b.hash, 16)}</td><td>${time(b.header.timestamp)}</td><td>${b.header.difficulty.toLocaleString("uk-UA")}</td><td>${Math.max(0, b.transactions.length - 1)}</td><td>${b.transactions[0] ? short(b.transactions[0].to) : "генезис"}</td></tr>`).join("");
+}
+
+const row = (name, value) => `<dt>${name}</dt><dd>${value}</dd>`;
+async function showBlock(index) {
+  const [b] = await api(selected, `/blocks?limit=1&before=${index + 1}`);
+  if (!b || b.header.index !== index) throw new Error("блок не знайдено");
+  $("detail").innerHTML = `<h3>Блок ${index}</h3><dl>${row("Хеш", `<code>${esc(b.hash)}</code>`)}${row("Попередній", `<code>${esc(b.header.prevHash)}</code>`)}${row("Корінь Меркла", `<code>${esc(b.header.merkleRoot)}</code>`)}${row("Nonce", b.header.nonce)}${row("Час", time(b.header.timestamp))}</dl>`
+    + b.transactions.map((t) => t.kind === "coinbase" ? `<div>Винагорода ${t.amount} → ${short(t.to, 14)}</div>` : `<div>${short(t.from, 14)} → ${short(t.to, 14)}: ${t.amount}, комісія ${t.fee}, nonce ${t.nonce}</div>`).join("");
+}
+async function find(q) {
+  if (/^\d+$/.test(q)) return showBlock(Number(q));
+  if (/^nc[0-9a-f]{40}$/.test(q)) {
+    const a = await api(selected, "/balance/" + q);
+    $("detail").innerHTML = `<h3>Адреса</h3><dl>${row("Адреса", `<code>${esc(q)}</code>`)}${row("Баланс", a.balance)}${row("З урахуванням черги", a.pending.balance)}${row("Підтверджених переказів", a.nonce)}</dl>`;
+    return;
+  }
+  const { block, transaction: t } = await api(selected, "/tx/" + encodeURIComponent(q));
+  $("detail").innerHTML = `<h3>Транзакція</h3><dl>${row("Блок", block ?? "ще в черзі")}${t.from ? row("Від", `<code>${esc(t.from)}</code>`) : ""}${row("Кому", `<code>${esc(t.to)}</code>`)}${row("Сума", t.amount)}${t.fee === undefined ? "" : row("Комісія", t.fee)}</dl>`;
+}
+
+$("search").addEventListener("submit", (e) => { e.preventDefault(); find(new FormData(e.target).get("q").trim()).catch((x) => say(x.message, true)); });
+$("blocks").addEventListener("click", (e) => { const r = e.target.closest("[data-block]"); if (r) showBlock(Number(r.dataset.block)).then(() => $("detail").scrollIntoView({ block: "center" })); });
+$("nodes").addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b || busy) return;
+  const { act, node, to } = b.dataset;
+  busy = true;
+  try {
+    if (act === "view") selected = node;
+    if (act === "online") { const r = await api(node, "/online", { online: to === "true" }); say([to === "true" ? "Вузол повернувся в мережу." : "Вузол від'єднано: він не отримує і не надсилає блоки.", ...r.report].join(" ")); }
+    if (act === "validate") { const r = await api(node, "/validate"); say(r.valid ? `Ланцюг коректний, перевірено блоків: ${r.blocks}.` : `Ланцюг зіпсовано: ${r.problem}`, !r.valid); }
+  } catch (x) { say(x.message, true); }
+  busy = false;
+  await refresh();
+});
+await refresh();
+setInterval(() => { if (!busy) void refresh(); }, 1500);
+</script>
+</body>
+</html>
