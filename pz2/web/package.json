@@ -1,0 +1,9 @@
+{
+  "name": "service-escrow-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "vite", "build": "tsc && vite build" },
+  "dependencies": { "ethers": "^6.16.0" },
+  "devDependencies": { "typescript": "^5.9.0", "vite": "^7.0.0" }
+}
